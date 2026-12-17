@@ -200,17 +200,25 @@
   }
 
   // ---------- 組合挑牌 ----------
+  // 只列「放得進某個還有空位的牌墩」的湊法：例如只剩頭墩沒擺時（3 格、只有烏龍／一對／三條），不再推薦順子、同花、葫蘆等
+  function fitsSomeLane(key, size) {
+    return LANES.some((l) => l.size - laneCards(l.key).length >= size && (l.key !== 'front' || key === 'pair' || key === 'trips'));
+  }
+  function findCombos(key) {
+    return Combos.find(S.hands[0], trayCards(), key).filter((c) => fitsSomeLane(key, c.idx.length));
+  }
+
   function renderCombos() {
     const bar = $('combobar'); bar.textContent = '';
     const tray = trayCards();
     const row = el('div', 'combo-btns');
     row.appendChild(el('span', 'combo-title', '組合挑牌'));
     for (const T of Combos.TYPES) {
-      const n = Combos.find(S.hands[0], tray, T.key).length;
+      const n = findCombos(T.key).length;
       const b = el('button', 'ghost combo' + (S.combo && S.combo.key === T.key ? ' on' : ''), T.label);
       b.type = 'button'; b.dataset.combo = T.key; b.disabled = !n;
       if (n) b.appendChild(el('small', '', String(n)));
-      b.title = n ? `從手牌湊出${T.label}（共 ${n} 種湊法，再按一次換下一組）` : `手牌湊不出${T.label}`;
+      b.title = n ? `從手牌湊出${T.label}（共 ${n} 種湊法，再按一次換下一組）` : (Combos.find(S.hands[0], tray, T.key).length ? `${T.label}放不進還有空位的牌墩` : `手牌湊不出${T.label}`);
       b.addEventListener('click', () => comboPick(T.key));
       row.appendChild(b);
     }
@@ -224,8 +232,8 @@
   function comboPick(key) {
     if (S.phase !== 'arrange') return;
     const tray = trayCards();
-    const list = Combos.find(S.hands[0], tray, key);
-    if (!list.length) { flash('手牌湊不出這個牌型。'); return; }
+    const list = findCombos(key);
+    if (!list.length) { flash('手牌湊不出這個牌型，或剩下的空位放不下。'); return; }
     const sig = key + '|' + tray.join(',');
     const i = S.combo && S.combo.sig === sig ? (S.combo.i + 1) % list.length : 0;
     const T = Combos.TYPES.find((t) => t.key === key);

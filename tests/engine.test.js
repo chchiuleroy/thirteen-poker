@@ -87,8 +87,8 @@ const ARR = {
 
 test('計分：贏墩 +1、打槍基本分 6、衝三／中墩葫蘆／尾墩鐵支加分', () => {
   const r = sc([ARR.trips, ARR.weakest]);
-  // 三墩全勝（打槍）：6；衝三 +1、中墩葫蘆 +1、尾墩鐵支 +2 → 10
-  assert.deepEqual(r.totals, [10, -10]);
+  // 三墩全勝（打槍）：6；衝三 +3、中墩葫蘆 +1、尾墩鐵支 +2 → 12
+  assert.deepEqual(r.totals, [12, -12]);
   assert.deepEqual(r.homerun, [false, false]); // 2 人無全壘打
 });
 
@@ -303,4 +303,20 @@ test('籌碼賽局：每局分數×倍率後籌碼總和不變（零和），倍
       assert.equal(sc.totals.reduce((x, y) => x + y, 0) * E.CHIP_MULT[n], 0);
     }
   }
+});
+
+test('規則說明表（index.html）的額外加分數字與引擎 BONUS 一致', () => {
+  // 曾經改了引擎的衝三加分卻漏改說明表；這個測試讓兩邊不同步時直接失敗
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  const rows = [...html.matchAll(/<tr><td>(頭|中|尾)<\/td><td>([^<]+)<\/td><td>([^<]+)<\/td><\/tr>/g)];
+  const laneKey = { 頭: 'front', 中: 'mid', 尾: 'back' };
+  const catByName = { 三條: E.CAT.TRIPS, 葫蘆: E.CAT.FULL_HOUSE, 鐵支: E.CAT.QUAD, 同花順: E.CAT.STRAIGHT_FLUSH, 五條: E.CAT.FIVE };
+  let checked = 0;
+  for (const m of rows) {
+    const names = m[2].replace(/（[^）]*）/g, '').split('／');
+    const nums = m[3].split('／').map((x) => parseInt(x.replace('+', ''), 10));
+    assert.equal(names.length, nums.length);
+    names.forEach((nm, i) => { assert.equal(E.BONUS[laneKey[m[1]]][catByName[nm]], nums[i], `${m[1]}墩${nm}`); checked++; });
+  }
+  assert.equal(checked, 8); // 頭 1＋中 4＋尾 3，表有增減時要一起改測試
 });

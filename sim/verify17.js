@@ -13,6 +13,9 @@ const OUT = argv.out || path.join(__dirname, '..', 'docs', 'tournament17_result.
 const CACHE = path.join(__dirname, '..', '.cache');
 const T17 = require('../js/tables17.js');
 const T13 = require('../js/tables.js');
+// 衝三 +1 時校準的 17 張表（2026-12-17 改 +3 前的版本，備份在 .cache/）；有這個檔才多比一組「新表 vs 舊加分下校準的表」
+const PREV_F = path.join(CACHE, 'tables17_bonus1.js');
+const TPREV = fs.existsSync(PREV_F) ? require(PREV_F) : null;
 
 async function keptDeals(pool, n, count, seed) {
   fs.mkdirSync(CACHE, { recursive: true });
@@ -25,9 +28,10 @@ async function keptDeals(pool, n, count, seed) {
   return deals;
 }
 
-// [名稱, 座位 0 策略, 其餘座位策略]；'@new' = 17 張校準表，'@old' = 原本 13 張校準表
+// [名稱, 座位 0 策略, 其餘座位策略]；'@new' = 17 張校準表，'@old' = 原本 13 張校準表，'@prev' = 衝三 +1 時校準的 17 張表
 const MATCHUPS = [
   ['超困難（17 張表）vs 超困難（舊 13 張表）', 'super@new', 'super@old'],
+  ...(TPREV ? [['超困難（新 17 張表，衝三 +3 校準）vs 超困難（衝三 +1 校準的 17 張表）', 'super@new', 'super@prev']] : []),
   ['極限第一局（17 張表）vs 超困難（17 張表）', 'extreme@new', 'super@new'],
   ['超困難（17 張表）vs 困難', 'super@new', 'hard'],
   ['困難 vs 貪心（基準）', 'hard', 'greedy'],
@@ -43,7 +47,7 @@ const MATCHUPS = [
     const deals = await keptDeals(pool, n, DEALS, 8000 + n);
     for (const [name, a, b] of MATCHUPS) {
       const levels = [a].concat(new Array(n - 1).fill(b));
-      const r = await L.tourney(pool, n, levels, DEALS, { tableSets: { new: T17, old: T13 }, keptDeals: deals }, { seed0: 0 });
+      const r = await L.tourney(pool, n, levels, DEALS, { tableSets: { new: T17, old: T13, prev: TPREV }, keptDeals: deals }, { seed0: 0 });
       const s = r.seats[0];
       const row = { n, matchup: name, mean: +s.mean.toFixed(4), ci95: +(1.96 * s.se).toFixed(4), foul: r.stats.foul, deals: r.deals };
       out.results.push(row);

@@ -9,7 +9,7 @@ from ref_eval import brute
 
 B5 = 15 ** 5
 BONUS = {  # (墩, 牌型階級) -> 加分
-    ('front', 3): 1,
+    ('front', 3): 3,
     ('mid', 6): 1, ('mid', 7): 3, ('mid', 8): 4, ('mid', 9): 5,
     ('back', 7): 2, ('back', 8): 3, ('back', 9): 4,
 }

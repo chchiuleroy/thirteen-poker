@@ -225,7 +225,7 @@
   // 基本分：每墩贏 +1 / 輸 -1。打槍（對同一人三墩全勝）基本分 3 → 6；全壘打（打槍所有其他人，需 ≥3 人）再 ×2。
   // 額外加分（贏墩者收）：不受打槍／全壘打加倍。
   const BONUS = {
-    front: { [CAT.TRIPS]: 1 },
+    front: { [CAT.TRIPS]: 3 },   // 衝三：原 +1，2026-12-17 Roy 指定改 +3（17 張版頭墩三條約 45% 手牌出現，+1 太少）
     mid: { [CAT.FULL_HOUSE]: 1, [CAT.QUAD]: 3, [CAT.STRAIGHT_FLUSH]: 4, [CAT.FIVE]: 5 },
     back: { [CAT.QUAD]: 2, [CAT.STRAIGHT_FLUSH]: 3, [CAT.FIVE]: 4 },
   };
@@ -345,7 +345,7 @@
 
   // ---------- 籌碼賽局（見 docs/SCORING.md） ----------
   const START_CHIPS = [300, 500];            // 可選的起始籌碼
-  const CHIP_MULT = { 2: 11, 3: 5, 4: 3 };   // 每 1 分換幾籌碼（17 張版：依人數校準，使 300 籌碼約 15–22 局、500 籌碼約 40–60 局，見 docs/SCORING.md「17 張版」；13 張版當年用 15/6/5）
+  const CHIP_MULT = { 2: 10, 3: 4, 4: 3 };   // 每 1 分換幾籌碼（17 張版、衝三 +3：依人數校準，使 300 籌碼約 15–22 局、500 籌碼約 40–60 局，見 docs/SCORING.md「17 張版」；13 張版當年用 15/6/5，衝三 +1 的 17 張版用 11/5/3）
   /** 整場結果：任何人籌碼 ≤ 0 即結束；名次依籌碼由高到低、同分並列；籌碼 ≤ 0 者都算破產。 */
   function matchResult(chips) {
     const n = chips.length;
