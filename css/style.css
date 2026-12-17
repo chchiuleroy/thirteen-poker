@@ -167,3 +167,29 @@ footer .ver { opacity: .7; }
 .match-end p { margin: 4px 0; }
 .rank-list { margin: 6px 0 0; padding-left: 1.6em; font-variant-numeric: tabular-nums; line-height: 1.8; }
 .pchip .st.neg { color: var(--bad); font-weight: 700; }
+
+/* 17 張版：組合挑牌、棄牌、逐墩比牌、結算彈窗 */
+.combobar { margin-top: 10px; padding: 8px; border: 1px solid var(--panel-edge); border-radius: var(--radius); background: var(--slot); }
+.combo-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.combo-title { font-size: .8rem; color: var(--ink-dim); margin-right: 4px; }
+button.combo small { margin-left: 5px; font-size: .72rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+button.combo.on { border-color: var(--accent); background: rgba(242, 193, 78, .18); }
+button.combo:disabled { opacity: .35; cursor: not-allowed; }
+.combo-info { margin-top: 6px; font-size: .82rem; color: var(--ink-dim); min-height: 1.3em; }
+.tray.discard .card { opacity: .5; filter: grayscale(.6); }
+
+.rv-section { border-top: 1px solid var(--panel-edge); padding: 10px 0 4px; }
+.rv-section h3 { margin: 0 0 6px; font-size: .95rem; color: var(--accent); }
+.rv-lane.win { background: rgba(111, 220, 140, .12); border-radius: 8px; }
+.rv-lane.foul { opacity: .6; }
+.rv-lane .rk { font-weight: 700; min-width: 4.4em; }
+.rv-lane .rk.bad { color: var(--bad); }
+.rv-lane .vs { font-size: .8rem; color: var(--ink-dim); }
+
+.result-dlg { max-width: min(760px, 96vw); width: 96vw; max-height: 92vh; overflow: auto; }
+.result-dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.rv-table th, .rv-table td { white-space: nowrap; }
+.rv-table tr.broke td { background: rgba(255, 138, 128, .15); }
+.result-dlg .rv-notes { font-size: .88rem; color: var(--ink); line-height: 1.7; }
+.result-dlg .rv-actions { justify-content: flex-end; }
+@media (max-width: 520px) { .rv-table { font-size: .75rem; } .rv-table th, .rv-table td { padding: 3px 4px; white-space: normal; } }

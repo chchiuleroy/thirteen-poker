@@ -327,6 +327,17 @@
     return hands;
   }
 
+  // ---- 17 張變體：每人發 17 張，擺 13 張、棄 4 張；不論幾人都用 5 或 6 副牌 ----
+  const HAND_SIZE = 17, PLAY_SIZE = 13, DECK_CHOICES = [5, 6];
+  /** 每局先由 rng 決定 5 或 6 副，再洗牌、每人發 17 張。回傳 { decks, hands } */
+  function deal17(nPlayers, rng) {
+    const decks = DECK_CHOICES[rng() < 0.5 ? 0 : 1];
+    const shoe = shuffle(makeShoe(decks), rng);
+    const hands = [];
+    for (let p = 0; p < nPlayers; p++) hands.push(shoe.slice(p * HAND_SIZE, (p + 1) * HAND_SIZE));
+    return { decks, hands };
+  }
+
   function cardLabel(c) {
     if (c === JOKER) return '鬼';
     return RANK_NAME[(c >> 2) + 2] + SUIT_CHAR[c & 3];
@@ -349,6 +360,7 @@
     V, catOf, eval3, eval5, evalLane, laneName, laneBonus, isFoul, frontFoul, FRONT_UNIT, FRONT_SUIT_MASK, SK, CATB, rankPart,
     scoreValues, scoreRound, valuesOf,
     mulberry32, makeShoe, shuffle, deal, cardLabel,
+    HAND_SIZE, PLAY_SIZE, DECK_CHOICES, deal17,
     START_CHIPS, CHIP_MULT, matchResult,
   };
 });

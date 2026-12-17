@@ -110,9 +110,7 @@
     const t1 = Math.floor(rest / 3375) % 15;
     return cat + prm.r0 * (t0 / 14) + prm.r1 * (t1 / 14);
   }
-  function chooseHard(hand, ctx) {
-    const prm = (ctx && ctx.hardParams) || DEFAULT_HARD;
-    const p = prep(hand);
+  function hardBest(p, prm) {
     const sF = new Float64Array(8192), s5 = new Float64Array(8192);
     for (const m of MASK3) sF[m] = laneScoreHeur(p.v3[m], prm);
     for (const m of MASK5) s5[m] = laneScoreHeur(p.v5[m], prm);
@@ -121,7 +119,13 @@
       const s = prm.wb * s5[b] + prm.wm * s5[m] + prm.wf * sF[f];
       if (s > best) { best = s; bb = b; bm = m; bf = f; }
     });
-    return toArrangement(p, bb, bm, bf);
+    return { score: best, back: bb, mid: bm, front: bf };
+  }
+  function chooseHard(hand, ctx) {
+    const prm = (ctx && ctx.hardParams) || DEFAULT_HARD;
+    const p = prep(hand);
+    const r = hardBest(p, prm);
+    return toArrangement(p, r.back, r.mid, r.front);
   }
 
   // ---------------- super：對對手牌墩分布最大化期望得分 ----------------
@@ -265,8 +269,55 @@
   /** ctx = { n, rng, tables, hardParams?, extreme? } */
   function choose(level, hand, ctx) { return LEVELS[level].choose(hand, ctx); }
 
+  // ---------------- 17 張變體：先從 17 張挑出要留的 13 張（棄 4 張），再用上面的 13 張擺法 ----------------
+  // 棄牌用兩段：① 便宜的「留牌價值」啟發式（鬼牌、成對／成組、同花、連張、大牌留）挑出最低的 DISCARD_POOL 張；
+  // ② 從這幾張裡窮舉所有「棄 4 張」的組合（C(7,4)=35 組），每組用「困難」的加權分數評價最佳擺法，取最高分。
+  // 限度：評價用「困難」權重，不論選哪個難度；超困難／極限的分布表是針對「直接發 13 張」校準的，沒有針對「17 選 13」重做。
+  const DISCARD_N = 4, DISCARD_POOL = 7;
+  function keepValue(hand, i, cnt, suitCnt, has) {
+    const c = hand[i];
+    if (c === E.JOKER) return 1000;
+    const r = (c >> 2) + 2, s = c & 3;
+    let v = 2.5 * (Math.min(cnt[r], 5) - 1);
+    v += suitCnt[s] >= 5 ? 1.2 : suitCnt[s] === 4 ? 0.6 : 0;
+    let nb = 0; for (const d of [-2, -1, 1, 2]) { const q = r + d; if (q >= 2 && q <= 14 && has[q]) nb++; }
+    v += 0.35 * nb + r / 14;
+    return v;
+  }
+  /** 回傳 { kept: 13 張, discard: 4 張 } */
+  function pickKept(hand, ctx) {
+    const prm = (ctx && ctx.hardParams) || DEFAULT_HARD;
+    const cnt = new Int8Array(15), has = new Uint8Array(15), suitCnt = [0, 0, 0, 0];
+    for (const c of hand) if (c !== E.JOKER) { const r = (c >> 2) + 2; cnt[r]++; has[r] = 1; suitCnt[c & 3]++; }
+    const order = hand.map((_, i) => i).sort((a, b) => keepValue(hand, a, cnt, suitCnt, has) - keepValue(hand, b, cnt, suitCnt, has) || a - b);
+    const pool = order.slice(0, DISCARD_POOL);
+    let best = -Infinity, bestDrop = pool.slice(0, DISCARD_N);
+    const drop = [];
+    (function rec(s) {
+      if (drop.length === DISCARD_N) {
+        const dropSet = new Set(drop);
+        const kept = []; for (let i = 0; i < hand.length; i++) if (!dropSet.has(i)) kept.push(hand[i]);
+        const sc = hardBest(prep(kept), prm).score;
+        if (sc > best) { best = sc; bestDrop = drop.slice(); }
+        return;
+      }
+      for (let k = s; k < pool.length; k++) { drop.push(pool[k]); rec(k + 1); drop.pop(); }
+    })(0);
+    const dropSet = new Set(bestDrop);
+    const kept = [], discard = [];
+    hand.forEach((c, i) => (dropSet.has(i) ? discard : kept).push(c));
+    return { kept, discard };
+  }
+  /** 17 張進、擺好的三墩 + discard（被棄掉的 4 張）出 */
+  function choose17(level, hand, ctx) {
+    const { kept, discard } = pickKept(hand, ctx);
+    const a = choose(level, kept, ctx);
+    a.discard = discard;
+    return a;
+  }
+
   return {
-    LEVELS, choose, prep, forEachLegal, toArrangement, bestEV, makeModel, observe, modelTable,
+    LEVELS, choose, choose17, pickKept, prep, forEachLegal, toArrangement, bestEV, makeModel, observe, modelTable,
     DEFAULT_HARD, PRIOR_W, MASK5, MASK3,
   };
 });

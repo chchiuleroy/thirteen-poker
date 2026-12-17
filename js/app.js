@@ -1,26 +1,29 @@
-/* 十三支網頁 UI：你（座位 0）對 1–3 位電腦。規則見 docs/RULES.md，AI 見 js/ai.js。 */
+/* 十三支網頁 UI（17 張版）：你（座位 0）對 1–3 位電腦。
+ * 每人發 17 張、擺 13 張（頭 3／中 5／尾 5）、棄 4 張；每局 5 或 6 副牌。規則見 docs/RULES.md，AI 見 js/ai.js。 */
 (function () {
   'use strict';
-  const E = window.TPEngine, AI = window.TPAI, TABLES = window.TP_TABLES;
+  const E = window.TPEngine, AI = window.TPAI, TABLES = window.TP_TABLES, Combos = window.TPCombos;
   const $ = (id) => document.getElementById(id);
   const LANES = [
     { key: 'front', label: '頭墩', size: 3 },
     { key: 'mid', label: '中墩', size: 5 },
     { key: 'back', label: '尾墩', size: 5 },
   ];
+  const HAND = E.HAND_SIZE, PLAY = E.PLAY_SIZE;
   const LEVEL_NAME = { hard: '困難', super: '超困難', extreme: '極限' };
   const LEVEL_INFO = {
     hard: '加權牌型分數的啟發式擺法：先把牌型湊大，再兼顧三墩平衡。',
-    super: '對「對手牌墩分布」最大化期望得分（含打槍、額外加分），分布表由自我對弈校準。',
+    super: '對「對手牌墩分布」最大化期望得分（含打槍、額外加分）。分布表是依「直接發 13 張」校準的，17 選 13 之後沒有重做。',
     extreme: '超困難＋全壘打期望值，並且逐局學習每位玩家（包括你）的擺牌習慣，越玩越會針對你。',
   };
   const AI_NAMES = ['電腦 A', '電腦 B', '電腦 C'];
 
   const S = {
     n: 2, level: 'hard', start: 300,
-    round: 0, chips: [], delta: [], match: null, names: [],
-    hands: [], loc: [], sel: new Set(), sortMode: 'rank',
+    round: 0, chips: [], delta: [], match: null, names: [], decks: 5,
+    hands: [], loc: [], sel: new Set(), sortMode: 'rank', combo: null,
     aiArr: [], aiReady: false, models: [], phase: 'setup', seed: 0,
+    step: 0, arrs: [], vals: [], sc: null, applied: false,
   };
 
   // ---------- 小工具 ----------
@@ -32,6 +35,7 @@
   const rankOf = (c) => (c === E.JOKER ? 15 : (c >> 2) + 2);
   const isRed = (c) => c !== E.JOKER && ((c & 3) === 1 || (c & 3) === 2);
   function cardLabel(c) { return c === E.JOKER ? '鬼牌' : E.RANK_NAME[(c >> 2) + 2] + ['梅花', '方塊', '紅心', '黑桃'][c & 3]; }
+  function fmt(n) { return (n > 0 ? '+' : '') + n; }
 
   function cardEl(c, opts) {
     opts = opts || {};
@@ -49,7 +53,7 @@
   }
   function refreshSetup() {
     setSeg('seg-players', S.n); setSeg('seg-level', S.level);
-    $('deck-info').textContent = `${S.n} 人 = ${S.n} 副牌 + ${2 * S.n} 張鬼牌，共 ${54 * S.n} 張，每人 13 張。`;
+    $('deck-info').textContent = `不論幾人，每局隨機用 5 或 6 副牌（每副 52 張＋2 張鬼牌，共 ${E.DECK_CHOICES.map((d) => 54 * d).join(' 或 ')} 張）；每人發 ${HAND} 張，擺 ${PLAY} 張、棄 ${HAND - PLAY} 張。`;
     $('level-info').textContent = LEVEL_INFO[S.level];
     setSeg('seg-start', S.start);
     $('chip-info').textContent = `每人 ${S.start} 籌碼；每 1 分＝${E.CHIP_MULT[S.n]} 籌碼（${S.n} 人桌）。任何人籌碼降到 0 或以下，比賽立刻結束並結算誰贏、誰破產。`;
@@ -71,19 +75,20 @@
     S.round++;
     S.seed = randSeed();
     const rng = E.mulberry32(S.seed);
-    S.hands = E.deal(S.n, rng);
-    S.loc = new Array(13).fill('tray');
-    S.sel.clear(); S.phase = 'arrange'; S.aiReady = false; S.aiArr = [];
+    const d = E.deal17(S.n, rng);
+    S.hands = d.hands; S.decks = d.decks;
+    S.loc = new Array(HAND).fill('tray');
+    S.sel.clear(); S.combo = null; S.phase = 'arrange'; S.aiReady = false; S.aiArr = []; S.applied = false;
     $('reveal').hidden = true; $('result-bar').hidden = true; $('panel-you').hidden = false;
+    if ($('dlg-result').open) $('dlg-result').close();
     $('seed-info').textContent = `第 ${S.round} 局牌局種子 #${S.seed}（相同種子會發出相同的牌）`;
-    $('round-title').textContent = `第 ${S.round} 局`;
-    sortTray();
+    $('round-title').textContent = `第 ${S.round} 局・本局 ${S.decks} 副牌（${54 * S.decks} 張）`;
     render();
-    // 電腦擺牌：只看自己的 13 張，放到下一個事件迴圈避免卡住畫面
+    // 電腦先從 17 張挑 13 張再擺牌：只看自己的牌，放到下一個事件迴圈避免卡住畫面
     setTimeout(() => {
       for (let s = 1; s < S.n; s++) {
         const ctx = { n: S.n, rng, tables: TABLES, models: S.models[s] };
-        S.aiArr[s] = AI.choose(S.level, S.hands[s], ctx);
+        S.aiArr[s] = AI.choose17(S.level, S.hands[s], ctx);
       }
       S.aiReady = true; render();
     }, 30);
@@ -92,6 +97,7 @@
   // ---------- 擺牌 ----------
   const trayCards = () => S.loc.map((l, i) => (l === 'tray' ? i : -1)).filter((i) => i >= 0);
   const laneCards = (key) => S.loc.map((l, i) => (l === key ? i : -1)).filter((i) => i >= 0);
+  const placedCount = () => S.loc.filter((l) => l !== 'tray').length;
   function sortIdx(a) {
     const h = S.hands[0];
     return a.sort((x, y) => {
@@ -99,11 +105,10 @@
       return rankOf(h[y]) - rankOf(h[x]) || (h[y] & 3) - (h[x] & 3);
     });
   }
-  function sortTray() { /* 顯示時才排序；保持 loc 不變 */ }
 
   /** 把選取的牌（可來自手牌或其他墩）放進指定墩；放不下的留在選取狀態 */
   function placeSelected(key) {
-    if (!S.sel.size) { flash('先選牌：點牌可多選，也可以在牌上拖曳劃選。'); return; }
+    if (!S.sel.size) { flash('先選牌：點牌可多選，也可以在牌上拖曳劃選，或按「組合挑牌」的按鈕。'); return; }
     const lane = LANES.find((l) => l.key === key);
     const inLane = new Set(laneCards(key));
     const free = lane.size - inLane.size;
@@ -111,12 +116,13 @@
     if (!cand.length) { S.sel.clear(); render(); return; }
     const take = cand.slice(0, Math.max(0, free));
     for (const i of take) { S.loc[i] = key; S.sel.delete(i); }
+    S.combo = null;
     render();
     if (take.length < cand.length) flash(`${lane.label}只剩 ${free} 個位置，其餘 ${cand.length - take.length} 張仍在選取中。`);
   }
   function returnSelected() {
     for (const i of S.sel) S.loc[i] = 'tray';
-    S.sel.clear(); render();
+    S.sel.clear(); S.combo = null; render();
   }
   function flash(msg) { const s = $('status'); s.className = 'status warn'; s.textContent = msg; }
 
@@ -134,6 +140,7 @@
 
   function renderScoreboard() {
     const box = $('scoreboard'); box.textContent = '';
+    const shown = S.phase === 'settled' || S.phase === 'over';
     for (let s = 0; s < S.n; s++) {
       const c = el('div', 'pchip' + (s === 0 ? ' me' : ''));
       const nm = el('div', 'nm'); nm.appendChild(el('span', '', S.names[s]));
@@ -143,7 +150,7 @@
       c.appendChild(el('div', 'tot ' + (broke ? 'neg' : ''), String(S.chips[s])));
       let st = '';
       if (s > 0 && S.phase === 'arrange') st = S.aiReady ? '已擺好' : '思考中…';
-      else if (S.phase === 'reveal' || S.phase === 'over') st = `本局 ${fmt(S.delta[s])}`;
+      else if (shown) st = `本局 ${fmt(S.delta[s])}`;
       if (S.match && S.match.bankrupt.includes(s)) st = '破產';
       c.appendChild(el('div', 'st' + (broke ? ' neg' : ''), st || '籌碼'));
       box.appendChild(c);
@@ -176,14 +183,54 @@
       wrap.appendChild(d);
     }
     const tray = $('tray'); tray.textContent = '';
+    const full = placedCount() === PLAY;
+    tray.classList.toggle('discard', full);
     for (const i of sortIdx(trayCards())) {
       const c = cardEl(S.hands[0][i]); c.dataset.i = i;
       if (S.sel.has(i)) c.classList.add('sel');
       tray.appendChild(c);
     }
-    $('tray').parentElement.hidden = trayCards().length === 0; // 手牌放完就把整塊（含說明）收起來
+    $('tray-title').textContent = full
+      ? `棄牌 ${trayCards().length} 張（不計分；想換牌就先「收回手牌」一張再放別張）`
+      : `手牌（還沒放進牌墩的牌）：點牌可多選，也可拖曳劃選，再按「放入○墩」。擺滿 ${PLAY} 張後，剩下的 ${HAND - PLAY} 張自動棄掉。`;
+    renderCombos();
     renderSelBar();
     $('btn-confirm').disabled = !canConfirm();
+  }
+
+  // ---------- 組合挑牌 ----------
+  function renderCombos() {
+    const bar = $('combobar'); bar.textContent = '';
+    const tray = trayCards();
+    const row = el('div', 'combo-btns');
+    row.appendChild(el('span', 'combo-title', '組合挑牌'));
+    for (const T of Combos.TYPES) {
+      const n = Combos.find(S.hands[0], tray, T.key).length;
+      const b = el('button', 'ghost combo' + (S.combo && S.combo.key === T.key ? ' on' : ''), T.label);
+      b.type = 'button'; b.dataset.combo = T.key; b.disabled = !n;
+      if (n) b.appendChild(el('small', '', String(n)));
+      b.title = n ? `從手牌湊出${T.label}（共 ${n} 種湊法，再按一次換下一組）` : `手牌湊不出${T.label}`;
+      b.addEventListener('click', () => comboPick(T.key));
+      row.appendChild(b);
+    }
+    bar.appendChild(row);
+    const info = el('div', 'combo-info');
+    if (S.combo) info.textContent = `${S.combo.label}：${S.combo.text}（第 ${S.combo.i + 1}/${S.combo.total} 組；再按一次換下一組，由大到小，不用鬼牌的排前面）。已選好，按「放入○墩」放進去，湊成 5 張的踢腳自己補。`;
+    else info.textContent = '按牌型按鈕會自動把湊得出的牌選起來（數字＝湊法數）。';
+    bar.appendChild(info);
+  }
+
+  function comboPick(key) {
+    if (S.phase !== 'arrange') return;
+    const tray = trayCards();
+    const list = Combos.find(S.hands[0], tray, key);
+    if (!list.length) { flash('手牌湊不出這個牌型。'); return; }
+    const sig = key + '|' + tray.join(',');
+    const i = S.combo && S.combo.sig === sig ? (S.combo.i + 1) % list.length : 0;
+    const T = Combos.TYPES.find((t) => t.key === key);
+    S.combo = { sig, key, i, total: list.length, text: list[i].text, label: T.label };
+    S.sel = new Set(list[i].idx);
+    render();
   }
 
   // ---------- 選取列與劃選 ----------
@@ -204,12 +251,13 @@
     back.disabled = ![...S.sel].some((i) => S.loc[i] !== 'tray');
     back.addEventListener('click', returnSelected); bar.appendChild(back);
     const clr = el('button', 'ghost', '取消選取'); clr.type = 'button'; clr.disabled = !n;
-    clr.addEventListener('click', () => { S.sel.clear(); render(); }); bar.appendChild(clr);
+    clr.addEventListener('click', () => { S.sel.clear(); S.combo = null; render(); }); bar.appendChild(clr);
   }
 
   // 點一下切換選取；在牌上按住拖過去可一次劃選（或劃掉）多張。起點牌決定本次是「加選」還是「取消」。
   let drag = null;
   function setCardSel(i, on) {
+    S.combo = null;
     if (on) S.sel.add(i); else S.sel.delete(i);
     for (const c of document.querySelectorAll(`#panel-you .card[data-i="${i}"]`)) c.classList.toggle('sel', on);
   }
@@ -240,50 +288,128 @@
 
   function canConfirm() {
     if (S.phase !== 'arrange' || !S.aiReady) return false;
-    if (trayCards().length) return false;
-    const a = currentArrangement();
-    const v = E.valuesOf(a);
+    if (placedCount() !== PLAY) return false;
+    const v = E.valuesOf(currentArrangement());
     return !E.isFoul(v[0], v[1], v[2]);
   }
 
   function updateStatus() {
     const s = $('status');
     if (S.phase !== 'arrange') { s.className = 'status'; s.textContent = ''; return; }
-    const left = trayCards().length;
-    if (left) { s.className = 'status'; s.textContent = S.sel.size ? `已選 ${S.sel.size} 張：按上面的「放入○墩」，或直接點要放的墩。` : `還有 ${left} 張牌沒放：點牌可多選（也可拖曳劃選），再選要放的墩。`; return; }
+    const placed = placedCount();
+    if (placed < PLAY) { s.className = 'status'; s.textContent = `已放 ${placed}/${PLAY} 張（剩下的 ${HAND - PLAY} 張會棄掉）。` + (S.sel.size ? `已選 ${S.sel.size} 張：按上面的「放入○墩」，或直接點要放的墩。` : '點牌或用「組合挑牌」選牌，再選要放的墩。'); return; }
     const v = E.valuesOf(currentArrangement());
     if (E.frontFoul(v[0], v[1])) { s.className = 'status warn'; s.textContent = '倒水：頭墩必須比中墩小（點數相同比花色，連花色都一樣也算倒水），請調整（頭墩 < 中墩 ≤ 尾墩）。'; }
     else if (v[1] > v[2]) { s.className = 'status warn'; s.textContent = '倒水：中墩比尾墩大了，請調整（頭墩 < 中墩 ≤ 尾墩）。'; }
     else if (!S.aiReady) { s.className = 'status'; s.textContent = '等電腦擺好牌…'; }
-    else { s.className = 'status ok'; s.textContent = '擺法合法，可以攤牌。'; }
+    else { s.className = 'status ok'; s.textContent = `擺法合法，棄 ${HAND - PLAY} 張，可以攤牌。`; }
   }
 
-  // ---------- 攤牌 ----------
-  function reveal() {
+  // ---------- 攤牌：逐墩出牌比較 → 結算彈窗 ----------
+  function startReveal() {
     if (!canConfirm()) return;
-    S.phase = 'reveal';
     const mine = currentArrangement();
-    const arrs = [mine].concat(S.aiArr.slice(1).map((a) => ({ front: a.front, mid: a.mid, back: a.back })));
-    const vals = arrs.map(E.valuesOf);
-    const sc = E.scoreValues(vals);
-    const mult = E.CHIP_MULT[S.n];
-    for (let s = 0; s < S.n; s++) { S.delta[s] = sc.totals[s] * mult; S.chips[s] += S.delta[s]; }
-    S.match = E.matchResult(S.chips);   // 任何人 <= 0 即整場結束；整場結束時不能再開下一局，只能回設定頁
-    // 每位電腦都觀察到「其他座位」攤出的三墩（公開資訊）
-    for (let s = 1; s < S.n; s++) { let k = 0; for (let o = 0; o < S.n; o++) if (o !== s) AI.observe(S.models[s][k++], vals[o]); }
-    if (S.match.over) S.phase = 'over';
-    renderReveal(arrs, vals, sc);
-    renderScoreboard();
+    mine.discard = trayCards().map((i) => S.hands[0][i]);
+    S.arrs = [mine].concat(S.aiArr.slice(1));
+    S.vals = S.arrs.map(E.valuesOf);
+    S.sc = E.scoreValues(S.vals);
+    S.step = 0; S.phase = 'stepping'; S.applied = false;
+    S.sel.clear(); S.combo = null;
     $('lanes').textContent = ''; $('tray').textContent = '';
     $('panel-you').hidden = true;
-    updateStatus();
+    renderScoreboard(); updateStatus();
     $('btn-confirm').disabled = true;
-    window.scrollTo({ top: 0 }); // 結算與「下一局」在最上方（標題列和計分板之間）
+    renderStep();
+    window.scrollTo({ top: 0 });
   }
 
-  function fmt(n) { return (n > 0 ? '+' : '') + n; }
+  /** 某一墩各家的名次（倒水者不排名；點數與花色都相同才並列） */
+  function laneRanks(l) {
+    const ok = [...S.vals.keys()].filter((s) => !S.sc.foul[s]);
+    const rank = new Array(S.n).fill(0);
+    for (const s of ok) rank[s] = 1 + ok.filter((o) => S.vals[o][l] > S.vals[s][l]).length;
+    return rank;
+  }
 
-  function pairNote(sc, vals, j) {
+  function laneSection(l) {
+    const lane = LANES[l], rank = laneRanks(l);
+    const sec = el('div', 'rv-section');
+    sec.appendChild(el('h3', '', `${lane.label}　比牌`));
+    for (let s = 0; s < S.n; s++) {
+      const row = el('div', 'rv-lane' + (rank[s] === 1 ? ' win' : '') + (S.sc.foul[s] ? ' foul' : ''));
+      row.appendChild(el('span', 'nm', S.names[s]));
+      const cs = el('div', 'cards');
+      for (const c of S.arrs[s][lane.key].slice().sort((a, b) => rankOf(b) - rankOf(a))) cs.appendChild(cardEl(c, { static: true, mini: true }));
+      row.appendChild(cs);
+      row.appendChild(el('span', 'hn', E.laneName(S.vals[s][l])));
+      const tag = el('span', 'rk');
+      if (S.sc.foul[s]) { tag.textContent = '倒水'; tag.classList.add('bad'); }
+      else { tag.textContent = rank[s] === 1 ? '🏆 第 1' : `第 ${rank[s]}`; }
+      row.appendChild(tag);
+      if (s === 0 && S.n > 1) {
+        const vs = [];
+        for (let j = 1; j < S.n; j++) { const r = S.sc.res[0][j][l]; vs.push(`對${S.names[j]}${r > 0 ? '勝' : r < 0 ? '負' : '平'}`); }
+        row.appendChild(el('span', 'vs', vs.join('、')));
+      }
+      sec.appendChild(row);
+    }
+    return sec;
+  }
+
+  function discardSection() {
+    const sec = el('div', 'rv-section');
+    sec.appendChild(el('h3', '', `各家棄牌（每人 ${HAND - PLAY} 張，不計分）`));
+    for (let s = 0; s < S.n; s++) {
+      const row = el('div', 'rv-lane');
+      row.appendChild(el('span', 'nm', S.names[s]));
+      const cs = el('div', 'cards');
+      for (const c of S.arrs[s].discard.slice().sort((a, b) => rankOf(b) - rankOf(a))) cs.appendChild(cardEl(c, { static: true, mini: true }));
+      row.appendChild(cs);
+      sec.appendChild(row);
+    }
+    return sec;
+  }
+
+  function renderStep() {
+    const box = $('reveal'); box.hidden = false; box.textContent = '';
+    box.appendChild(el('h2', '', `第 ${S.round} 局・逐墩比牌（${S.decks} 副牌）`));
+    for (let l = 0; l < S.step; l++) box.appendChild(laneSection(l));
+    if (S.step === 3) box.appendChild(discardSection());
+    const act = el('div', 'rv-actions');
+    if (S.step < 3) {
+      const b = el('button', 'primary', `翻開${LANES[S.step].label}`); b.type = 'button'; b.id = 'btn-step';
+      b.addEventListener('click', () => { S.step++; renderStep(); if (S.step === 3) scheduleResult(); });
+      act.appendChild(b);
+      const all = el('button', 'ghost', '一次全翻'); all.type = 'button';
+      all.addEventListener('click', () => { S.step = 3; renderStep(); scheduleResult(); });
+      act.appendChild(all);
+      act.appendChild(el('span', 'rv-notes', '依序翻開頭墩、中墩、尾墩，三墩比完會跳出本局結算。'));
+      b.focus({ preventScroll: true });
+    } else {
+      const b = el('button', 'primary', '看本局結算'); b.type = 'button'; b.id = 'btn-open-result';
+      b.addEventListener('click', openResult);
+      act.appendChild(b);
+    }
+    box.appendChild(act);
+  }
+
+  let resultTimer = null;
+  function scheduleResult() { clearTimeout(resultTimer); resultTimer = setTimeout(openResult, 700); }
+
+  /** 結算只套用一次：籌碼、整場結束判定、電腦對手觀察本局公開的牌墩 */
+  function applySettlement() {
+    if (S.applied) return;
+    S.applied = true;
+    const mult = E.CHIP_MULT[S.n];
+    for (let s = 0; s < S.n; s++) { S.delta[s] = S.sc.totals[s] * mult; S.chips[s] += S.delta[s]; }
+    S.match = E.matchResult(S.chips);
+    for (let s = 1; s < S.n; s++) { let k = 0; for (let o = 0; o < S.n; o++) if (o !== s) AI.observe(S.models[s][k++], S.vals[o]); }
+    S.phase = S.match.over ? 'over' : 'settled';
+    renderScoreboard();
+  }
+
+  function pairNote(j) {
+    const sc = S.sc, vals = S.vals;
     const r = sc.res[0][j];
     const sym = r.map((x) => (x > 0 ? '勝' : x < 0 ? '負' : '平')).join('/');
     const notes = [];
@@ -301,45 +427,51 @@
     return `${S.names[0]} 對 ${S.names[j]}：頭中尾 ${sym}${notes.length ? '（' + notes.join('、') + '）' : ''} → ${fmt(sc.pair[0][j])} 分＝${fmt(sc.pair[0][j] * E.CHIP_MULT[S.n])} 籌碼`;
   }
 
-  function renderReveal(arrs, vals, sc) {
-    const box = $('reveal'); box.hidden = false; box.textContent = '';
-    box.appendChild(el('h2', '', `第 ${S.round} 局各家牌墩`));
+  function openResult() {
+    clearTimeout(resultTimer);
+    if (S.phase !== 'stepping' && S.phase !== 'settled' && S.phase !== 'over') return;
+    applySettlement();
+    const dlg = $('dlg-result'), body = $('result-body'), act = $('result-actions');
+    body.textContent = ''; act.textContent = '';
+    if (S.match.over) appendMatchResult(body);
+    body.appendChild(el('h2', '', `第 ${S.round} 局結算（${S.decks} 副牌）`));
+    const tb = el('table', 'rv-table');
+    const hr = el('tr'); for (const h of ['玩家', '頭', '中', '尾', '本局分數', '籌碼增減', '目前籌碼']) hr.appendChild(el('th', '', h));
+    tb.appendChild(hr);
     for (let s = 0; s < S.n; s++) {
-      const p = el('div', 'rv-player');
-      const head = el('div', 'rv-head');
-      const nm = el('b', '', S.names[s]);
-      if (sc.foul[s]) nm.appendChild(el('span', 'badge bad', '倒水'));
-      if (sc.homerun[s]) nm.appendChild(el('span', 'badge', '全壘打'));
-      else if (sc.sweep[s].some(Boolean)) nm.appendChild(el('span', 'badge', '打槍'));
-      head.appendChild(nm);
-      head.appendChild(el('span', 'rv-score ' + (sc.totals[s] > 0 ? 'pos' : sc.totals[s] < 0 ? 'neg' : ''), `${fmt(sc.totals[s])} 分＝${fmt(S.delta[s])} 籌碼`));
-      p.appendChild(head);
-      LANES.forEach((lane, l) => {
-        const row = el('div', 'rv-lane');
-        row.appendChild(el('span', 'nm', lane.label));
-        const cs = el('div', 'cards');
-        for (const c of arrs[s][lane.key].slice().sort((a, b) => rankOf(b) - rankOf(a))) cs.appendChild(cardEl(c, { static: true, mini: true }));
-        row.appendChild(cs);
-        row.appendChild(el('span', 'hn', E.laneName(vals[s][l])));
-        p.appendChild(row);
-      });
-      box.appendChild(p);
+      const tr = el('tr', S.match.bankrupt.includes(s) ? 'broke' : '');
+      const nm = el('td', '', S.names[s]);
+      if (S.sc.foul[s]) nm.appendChild(el('span', 'badge bad', '倒水'));
+      if (S.sc.homerun[s]) nm.appendChild(el('span', 'badge', '全壘打'));
+      else if (S.sc.sweep[s].some(Boolean)) nm.appendChild(el('span', 'badge', '打槍'));
+      tr.appendChild(nm);
+      for (let l = 0; l < 3; l++) tr.appendChild(el('td', '', E.laneName(S.vals[s][l])));
+      tr.appendChild(el('td', S.sc.totals[s] > 0 ? 'pos' : S.sc.totals[s] < 0 ? 'neg' : '', fmt(S.sc.totals[s])));
+      tr.appendChild(el('td', S.delta[s] > 0 ? 'pos' : S.delta[s] < 0 ? 'neg' : '', fmt(S.delta[s])));
+      tr.appendChild(el('td', S.chips[s] <= 0 ? 'neg' : '', String(S.chips[s])));
+      tb.appendChild(tr);
     }
-    // 本局結算（對每位對手的勝負明細）與「下一局」放在最上方：標題列與計分板之間
-    const bar = $('result-bar'); bar.textContent = ''; bar.hidden = false;
-    bar.classList.toggle('over', S.match.over);
-    if (S.match.over) appendMatchResult(bar);
-    bar.appendChild(el('h2', '', `第 ${S.round} 局結算`));
+    body.appendChild(tb);
     const notes = el('div', 'rv-notes');
-    for (let j = 1; j < S.n; j++) notes.appendChild(el('div', '', pairNote(sc, vals, j)));
-    bar.appendChild(notes);
-    const act = el('div', 'rv-actions');
-    const next = S.match.over ? el('button', 'primary', '回設定畫面，重新選擇遊戲設定') : el('button', 'primary', '下一局');
-    next.type = 'button'; next.addEventListener('click', S.match.over ? backToSetup : nextRound);
-    act.appendChild(next);
-    act.appendChild(el('span', 'rv-notes', S.match.over ? '比賽已結束，不能再接著打；回設定畫面可重新選人數、難度與起始籌碼。' : '籌碼總和永遠不變（零和）；任何人籌碼 ≤ 0 比賽就結束。'));
-    bar.appendChild(act);
-    next.focus({ preventScroll: true });
+    for (let j = 1; j < S.n; j++) notes.appendChild(el('div', '', pairNote(j)));
+    body.appendChild(notes);
+
+    const review = el('button', 'ghost', '回看牌墩'); review.type = 'button'; review.addEventListener('click', () => dlg.close());
+    act.appendChild(review);
+    if (S.match.over) {
+      const again = el('button', 'ghost', '改設定'); again.type = 'button'; again.id = 'btn-result-setup';
+      again.addEventListener('click', () => { dlg.close(); backToSetup(); });
+      act.appendChild(again);
+      const nb = el('button', 'primary', '開啟新局'); nb.type = 'button'; nb.id = 'btn-result-new';
+      nb.addEventListener('click', () => { dlg.close(); newGame(); });
+      act.appendChild(nb);
+    } else {
+      const nb = el('button', 'primary', '繼續'); nb.type = 'button'; nb.id = 'btn-result-next';
+      nb.addEventListener('click', () => { dlg.close(); nextRound(); });
+      act.appendChild(nb);
+    }
+    if (!dlg.open) dlg.showModal();
+    act.lastChild.focus();
   }
 
   /** 整場結束：誰是贏家、誰破產、完整名次 */
@@ -362,7 +494,9 @@
   }
 
   function backToSetup() {
+    clearTimeout(resultTimer);
     S.phase = 'setup'; S.match = null;
+    $('reveal').hidden = true;
     $('screen-table').hidden = true; $('screen-setup').hidden = false; $('btn-new').hidden = true; $('seed-info').textContent = '';
     window.scrollTo({ top: 0 });
   }
@@ -371,21 +505,21 @@
   function hint() {
     if (S.phase !== 'arrange') return;
     const models = []; for (let k = 0; k < S.n - 1; k++) models.push(AI.makeModel());
-    const a = AI.choose('extreme', S.hands[0], { n: S.n, rng: Math.random, tables: TABLES, models });
+    const a = AI.choose17('extreme', S.hands[0], { n: S.n, rng: Math.random, tables: TABLES, models });
     const pool = S.hands[0].map((c, i) => ({ c, i }));
-    S.loc = new Array(13).fill('tray');
+    S.loc = new Array(HAND).fill('tray');
     for (const lane of LANES) {
       for (const c of a[lane.key]) {
         const k = pool.findIndex((x) => x.c === c); S.loc[pool[k].i] = lane.key; pool.splice(k, 1);
       }
     }
-    S.sel.clear(); render();
+    S.sel.clear(); S.combo = null; render();
   }
 
   // ---------- 規則 ----------
   function buildRules() {
     $('rules-body').appendChild($('tpl-rules').content.cloneNode(true));
-    $('rules-chips').textContent = `開局每人 ${E.START_CHIPS.join(' 或 ')} 籌碼（開局前選）。每局的分數乘上倍率變成籌碼增減（2 人桌每分 ${E.CHIP_MULT[2]} 籌碼、3 人桌 ${E.CHIP_MULT[3]}、4 人桌 ${E.CHIP_MULT[4]}；人越多單局輸贏越大，所以倍率越小）。任何人籌碼降到 0 或以下，比賽立刻結束：籌碼最多者為贏家（同分並列）、籌碼 ≤ 0 者破產，之後回到設定畫面重新選擇。`;
+    $('rules-chips').textContent = `開局每人 ${E.START_CHIPS.join(' 或 ')} 籌碼（開局前選）。每局的分數乘上倍率變成籌碼增減（2 人桌每分 ${E.CHIP_MULT[2]} 籌碼、3 人桌 ${E.CHIP_MULT[3]}、4 人桌 ${E.CHIP_MULT[4]}；人越多單局輸贏越大，所以倍率越小）。任何人籌碼降到 0 或以下，比賽立刻結束：籌碼最多者為贏家（同分並列）、籌碼 ≤ 0 者破產，結算視窗會出現「開啟新局」按鈕。`;
   }
 
   // ---------- 事件 ----------
@@ -399,20 +533,23 @@
     $('seg-level').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; S.level = b.dataset.v; store('tp.level', S.level); refreshSetup(); });
     $('seg-start').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; S.start = parseInt(b.dataset.v, 10); store('tp.start', S.start); refreshSetup(); });
     $('btn-start').addEventListener('click', newGame);
-    $('btn-confirm').addEventListener('click', reveal);
-    $('btn-clear').addEventListener('click', () => { if (S.phase !== 'arrange') return; S.loc = new Array(13).fill('tray'); S.sel.clear(); render(); });
+    $('btn-confirm').addEventListener('click', startReveal);
+    $('btn-clear').addEventListener('click', () => { if (S.phase !== 'arrange') return; S.loc = new Array(HAND).fill('tray'); S.sel.clear(); S.combo = null; render(); });
     $('btn-sort').addEventListener('click', () => { S.sortMode = S.sortMode === 'rank' ? 'suit' : 'rank'; $('btn-sort').textContent = S.sortMode === 'rank' ? '依花色整理' : '依點數整理'; render(); });
     $('btn-hint').addEventListener('click', hint);
     $('btn-rules').addEventListener('click', () => $('dlg-rules').showModal());
     $('btn-new').addEventListener('click', () => {
       if (S.phase !== 'setup' && S.phase !== 'over' && !confirm('要放棄目前的賽局，回到設定畫面嗎？（目前籌碼不保留）')) return;
+      $('dlg-result').open && $('dlg-result').close();
       backToSetup();
     });
+    // 結算視窗不能用 Esc 略過：一定要按「繼續」或「開啟新局」（想看牌墩請按「回看牌墩」）
+    $('dlg-result').addEventListener('cancel', (e) => e.preventDefault());
     $('btn-sort').textContent = '依花色整理';
     initSelection();
   }
   document.addEventListener('DOMContentLoaded', init);
 
   // 供自動化測試／除錯使用
-  window.__TP = { S, render, reveal, placeSelected };
+  window.__TP = { S, render, startReveal, placeSelected, comboPick, openResult };
 })();
