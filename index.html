@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>十三支・鬼牌五條版（17 張）</title>
 <meta name="description" content="十三支（Chinese Poker）網頁遊戲：2–4 人、每人 17 張擺 13 張棄 4 張、每局 5 或 6 副牌、鬼牌百搭、五條，三級電腦對手。">
-<link rel="stylesheet" href="css/style.css?v=20261217a">
+<link rel="stylesheet" href="css/style.css?v=20261217b">
 </head>
 <body>
 <header class="top">
@@ -80,6 +80,11 @@
   </section>
 </main>
 
+<dialog id="dlg-compare" class="cmp-dlg" aria-live="polite">
+  <div id="cmp-body"></div>
+  <div class="rv-actions"><button id="btn-cmp-skip" class="ghost" type="button">跳過，直接看結算</button></div>
+</dialog>
+
 <dialog id="dlg-result" class="result-dlg" aria-labelledby="result-body">
   <div id="result-body"></div>
   <div id="result-actions" class="rv-actions"></div>
@@ -92,7 +97,7 @@
     <template id="tpl-rules">
       <p><b>不論幾人，每局用 5 或 6 副牌</b>（隨機，畫面標題會顯示），每副含 2 張鬼牌，<b>鬼牌可當任何牌</b>。每人發 <b>17 張</b>，從中挑 13 張排成 <b>頭墩 3 張、中墩 5 張、尾墩 5 張</b>，<b>剩下 4 張棄掉</b>（不計分，攤牌後公開）。必須「頭墩 < 中墩 ≤ 尾墩」（頭墩要嚴格比中墩小；頭墩只跟中墩對應的 3 張比，點數相同就比花色，連花色都相同才算平手＝倒水），否則<b>倒水</b>。</p>
       <h3>怎麼玩</h3>
-      <p>點牌（或拖曳劃選）再按「放入○墩」；也可以用「組合挑牌」的按鈕（一對、兩對、順子、三條、葫蘆、鐵支、同花、同花順、五條）自動選出湊得出的牌，再按一次換下一種湊法。按「攤牌」後依序翻開頭墩、中墩、尾墩，逐墩比大小，三墩比完會跳出本局結算，按「繼續」進下一局；有人破產時會出現「開啟新局」。</p>
+      <p>點牌（或拖曳劃選）再按「放入○墩」；也可以用「組合挑牌」的按鈕（一對、兩對、順子、三條、葫蘆、鐵支、同花、同花順、五條）自動選出湊得出的牌，再按一次換下一種湊法。按「攤牌」後自動依序比頭墩、中墩、尾墩（畫面置中，不用手動按），三墩比完會跳出本局結算，按「繼續」進下一局；有人破產時會出現「開啟新局」。</p>
       <h3>牌型（大→小）</h3>
       <p>五條（5 張同點數，多副牌或鬼牌才有）＞ 同花順 ＞ 鐵支 ＞ 葫蘆 ＞ 同花 ＞ 順子 ＞ 三條 ＞ 兩對 ＞ 一對 ＞ 烏龍。頭墩只有烏龍／一對／三條。A 可當最大或最小的順子（A-2-3-4-5），不能繞圈。點數完全相同才比花色（♠ ＞ ♥ ＞ ♦ ＞ ♣，依牌型的決勝順序逐張比）；點數永遠優先於花色。</p>
       <h3>計分（兩兩比、各墩分開）</h3>
@@ -116,14 +121,14 @@
 
 <footer>
   <span id="seed-info"></span>
-  <span class="ver">版本 20261217a</span>
+  <span class="ver">版本 20261217b</span>
   <a href="https://github.com/chchiuleroy/thirteen-poker" target="_blank" rel="noopener">GitHub</a>
 </footer>
 
-<script src="js/engine.js?v=20261217a"></script>
-<script src="js/tables.js?v=20261217a"></script>
-<script src="js/ai.js?v=20261217a"></script>
-<script src="js/combos.js?v=20261217a"></script>
-<script src="js/app.js?v=20261217a"></script>
+<script src="js/engine.js?v=20261217b"></script>
+<script src="js/tables17.js?v=20261217b"></script>
+<script src="js/ai.js?v=20261217b"></script>
+<script src="js/combos.js?v=20261217b"></script>
+<script src="js/app.js?v=20261217b"></script>
 </body>
 </html>

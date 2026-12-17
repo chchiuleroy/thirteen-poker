@@ -9,6 +9,10 @@
     "verify:eval": "node -e \"require('fs').mkdirSync('.cache',{recursive:true})\" && node sim/gen_eval_cases.js .cache/eval_cases.json && python sim/ref_eval.py .cache/eval_cases.json",
     "verify:score": "node -e \"require('fs').mkdirSync('.cache',{recursive:true})\" && node sim/gen_score_cases.js .cache/score_cases.json && python sim/ref_score.py .cache/score_cases.json",
     "calibrate": "node sim/calibrate.js --hands 30000 --iters 12 --duels 1500",
+    "calibrate17": "node sim/calibrate17.js --hands 20000 --iters 10 --duels 1500",
+    "verify17": "node sim/verify17.js --deals 1500",
+    "fixedpoint17": "node sim/fixedpoint17.js",
+    "chips17": "node sim/chips17.js",
     "tournament": "node sim/tournament.js --suite full --scale 1 --out docs/tournament_result.json",
     "sessions": "node sim/sessions.js --sessions 400 --rounds 60 --out docs/sessions_result.json"
   }

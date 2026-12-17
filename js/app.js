@@ -2,7 +2,7 @@
  * 每人發 17 張、擺 13 張（頭 3／中 5／尾 5）、棄 4 張；每局 5 或 6 副牌。規則見 docs/RULES.md，AI 見 js/ai.js。 */
 (function () {
   'use strict';
-  const E = window.TPEngine, AI = window.TPAI, TABLES = window.TP_TABLES, Combos = window.TPCombos;
+  const E = window.TPEngine, AI = window.TPAI, TABLES = window.TP_TABLES17, Combos = window.TPCombos;
   const $ = (id) => document.getElementById(id);
   const LANES = [
     { key: 'front', label: '頭墩', size: 3 },
@@ -13,7 +13,7 @@
   const LEVEL_NAME = { hard: '困難', super: '超困難', extreme: '極限' };
   const LEVEL_INFO = {
     hard: '加權牌型分數的啟發式擺法：先把牌型湊大，再兼顧三墩平衡。',
-    super: '對「對手牌墩分布」最大化期望得分（含打槍、額外加分）。分布表是依「直接發 13 張」校準的，17 選 13 之後沒有重做。',
+    super: '對「對手牌墩分布」最大化期望得分（含打槍、額外加分）。分布表已針對 17 選 13 重新校準（虛擬對局，見 README）。',
     extreme: '超困難＋全壘打期望值，並且逐局學習每位玩家（包括你）的擺牌習慣，越玩越會針對你。',
   };
   const AI_NAMES = ['電腦 A', '電腦 B', '電腦 C'];
@@ -79,6 +79,7 @@
     S.hands = d.hands; S.decks = d.decks;
     S.loc = new Array(HAND).fill('tray');
     S.sel.clear(); S.combo = null; S.phase = 'arrange'; S.aiReady = false; S.aiArr = []; S.applied = false;
+    stopAuto();
     $('reveal').hidden = true; $('result-bar').hidden = true; $('panel-you').hidden = false;
     if ($('dlg-result').open) $('dlg-result').close();
     $('seed-info').textContent = `第 ${S.round} 局牌局種子 #${S.seed}（相同種子會發出相同的牌）`;
@@ -321,6 +322,7 @@
     $('btn-confirm').disabled = true;
     renderStep();
     window.scrollTo({ top: 0 });
+    resultTimer = setTimeout(playStep, 500); // 稍等一下再開始自動比牌
   }
 
   /** 某一墩各家的名次（倒水者不排名；點數與花色都相同才並列） */
@@ -370,22 +372,15 @@
     return sec;
   }
 
+  /** 背景的牌墩列表：已比過的墩逐一累積（比牌視窗關掉後、或按「回看牌墩」時看得到） */
   function renderStep() {
     const box = $('reveal'); box.hidden = false; box.textContent = '';
     box.appendChild(el('h2', '', `第 ${S.round} 局・逐墩比牌（${S.decks} 副牌）`));
     for (let l = 0; l < S.step; l++) box.appendChild(laneSection(l));
     if (S.step === 3) box.appendChild(discardSection());
     const act = el('div', 'rv-actions');
-    if (S.step < 3) {
-      const b = el('button', 'primary', `翻開${LANES[S.step].label}`); b.type = 'button'; b.id = 'btn-step';
-      b.addEventListener('click', () => { S.step++; renderStep(); if (S.step === 3) scheduleResult(); });
-      act.appendChild(b);
-      const all = el('button', 'ghost', '一次全翻'); all.type = 'button';
-      all.addEventListener('click', () => { S.step = 3; renderStep(); scheduleResult(); });
-      act.appendChild(all);
-      act.appendChild(el('span', 'rv-notes', '依序翻開頭墩、中墩、尾墩，三墩比完會跳出本局結算。'));
-      b.focus({ preventScroll: true });
-    } else {
+    if (S.step < 3) act.appendChild(el('span', 'rv-notes', '自動依序比牌中…'));
+    else {
       const b = el('button', 'primary', '看本局結算'); b.type = 'button'; b.id = 'btn-open-result';
       b.addEventListener('click', openResult);
       act.appendChild(b);
@@ -393,8 +388,34 @@
     box.appendChild(act);
   }
 
+  // ---------- 自動比牌：頭墩 → 中墩 → 尾墩，每墩停 STEP_MS，畫面置中；比完自動跳出結算 ----------
+  const STEP_MS = 2800;
   let resultTimer = null;
-  function scheduleResult() { clearTimeout(resultTimer); resultTimer = setTimeout(openResult, 700); }
+  function stopAuto() { clearTimeout(resultTimer); resultTimer = null; const d = $('dlg-compare'); if (d.open) d.close(); }
+
+  function showCompare(l) {
+    const dlg = $('dlg-compare'), body = $('cmp-body');
+    body.textContent = '';
+    const prog = el('div', 'cmp-prog');
+    LANES.forEach((lane, i) => prog.appendChild(el('span', 'cmp-dot' + (i === l ? ' on' : i < l ? ' done' : ''), lane.label)));
+    body.appendChild(prog);
+    body.appendChild(el('h2', '', `第 ${S.round} 局・${LANES[l].label}比牌（${S.decks} 副牌）`));
+    const sec = laneSection(l); sec.classList.add('cmp-sec');
+    sec.removeChild(sec.firstChild); // 標題已在上面
+    body.appendChild(sec);
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function playStep() {
+    if (S.phase !== 'stepping') return;
+    if (S.step >= 3) { stopAuto(); renderStep(); openResult(); return; }
+    S.step++;
+    renderStep();
+    showCompare(S.step - 1);
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(playStep, STEP_MS + (S.step === 3 ? 400 : 0));
+  }
+  function skipAuto() { stopAuto(); S.step = 3; renderStep(); openResult(); }
 
   /** 結算只套用一次：籌碼、整場結束判定、電腦對手觀察本局公開的牌墩 */
   function applySettlement() {
@@ -428,7 +449,7 @@
   }
 
   function openResult() {
-    clearTimeout(resultTimer);
+    stopAuto();
     if (S.phase !== 'stepping' && S.phase !== 'settled' && S.phase !== 'over') return;
     applySettlement();
     const dlg = $('dlg-result'), body = $('result-body'), act = $('result-actions');
@@ -494,7 +515,7 @@
   }
 
   function backToSetup() {
-    clearTimeout(resultTimer);
+    stopAuto();
     S.phase = 'setup'; S.match = null;
     $('reveal').hidden = true;
     $('screen-table').hidden = true; $('screen-setup').hidden = false; $('btn-new').hidden = true; $('seed-info').textContent = '';
@@ -545,6 +566,8 @@
     });
     // 結算視窗不能用 Esc 略過：一定要按「繼續」或「開啟新局」（想看牌墩請按「回看牌墩」）
     $('dlg-result').addEventListener('cancel', (e) => e.preventDefault());
+    $('dlg-compare').addEventListener('cancel', (e) => { e.preventDefault(); skipAuto(); }); // Esc = 跳過動畫
+    $('btn-cmp-skip').addEventListener('click', skipAuto);
     $('btn-sort').textContent = '依花色整理';
     initSelection();
   }

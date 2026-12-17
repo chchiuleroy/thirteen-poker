@@ -193,3 +193,16 @@ button.combo:disabled { opacity: .35; cursor: not-allowed; }
 .result-dlg .rv-notes { font-size: .88rem; color: var(--ink); line-height: 1.7; }
 .result-dlg .rv-actions { justify-content: flex-end; }
 @media (max-width: 520px) { .rv-table { font-size: .75rem; } .rv-table th, .rv-table td { padding: 3px 4px; white-space: normal; } }
+
+/* 自動比牌視窗：置中顯示 */
+.cmp-dlg { max-width: min(760px, 96vw); width: 96vw; margin: auto; border-color: var(--accent); }
+.cmp-dlg::backdrop { background: rgba(0, 0, 0, .55); }
+.cmp-dlg h2 { margin: 6px 0 4px; font-size: 1.15rem; text-align: center; }
+.cmp-prog { display: flex; justify-content: center; gap: 8px; }
+.cmp-dot { font-size: .8rem; padding: 2px 12px; border-radius: 999px; border: 1px solid var(--panel-edge); color: var(--ink-dim); }
+.cmp-dot.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.cmp-dot.done { color: var(--ink); border-color: var(--good); }
+.cmp-sec { border-top: 0; animation: cmpIn .35s ease both; }
+.cmp-dlg .rv-actions { justify-content: center; margin-top: 8px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cmp-sec { animation: none; } }

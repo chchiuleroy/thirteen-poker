@@ -59,16 +59,24 @@ async function tourney(pool, n, levels, deals, extra, opts) {
   return { seats: seatOut, stats, deals: D };
 }
 
+/** 快取檔名用的內容雜湊（換行統一成 LF，跨平台一致）：挑牌／擺法／表一改，舊快取就不會被誤讀 */
+function fileHash(rels) {
+  const h = require('crypto').createHash('md5');
+  for (const r of rels) h.update(fs.readFileSync(path.join(__dirname, '..', r), 'utf8').replace(/\r\n/g, '\n'));
+  return h.digest('hex').slice(0, 8);
+}
+
 function loadTables() {
   const p = path.join(__dirname, '..', 'js', 'tables.js');
   delete require.cache[require.resolve(p)];
   return require(p);
 }
-function saveTables(tables, meta) {
-  const p = path.join(__dirname, '..', 'js', 'tables.js');
-  const body = `/* 自動產生：由 sim/calibrate.js 以自我對弈迭代校準（見 docs/HL_LOG.md）。請勿手改。\n * meta: ${JSON.stringify(meta)} */\n` +
-    `(function (root, factory) {\n  if (typeof module === 'object' && module.exports) module.exports = factory();\n  else root.TP_TABLES = factory();\n})(typeof self !== 'undefined' ? self : this, function () {\n  return ${JSON.stringify(tables)};\n});\n`;
+function saveTables(tables, meta, file, globalName) {
+  file = file || 'tables.js'; globalName = globalName || 'TP_TABLES';
+  const p = path.join(__dirname, '..', 'js', file);
+  const body = `/* 自動產生：由 sim/calibrate${file === 'tables.js' ? '' : '17'}.js 以自我對弈迭代校準（見 docs/HL_LOG.md）。請勿手改。\n * meta: ${JSON.stringify(meta)} */\n` +
+    `(function (root, factory) {\n  if (typeof module === 'object' && module.exports) module.exports = factory();\n  else root.${globalName} = factory();\n})(typeof self !== 'undefined' ? self : this, function () {\n  return ${JSON.stringify(tables)};\n});\n`;
   fs.writeFileSync(p, body);
 }
 
-module.exports = { sampleLanes, quantiles, ks, tourney, loadTables, saveTables, chunks };
+module.exports = { sampleLanes, quantiles, ks, tourney, loadTables, saveTables, chunks, fileHash };

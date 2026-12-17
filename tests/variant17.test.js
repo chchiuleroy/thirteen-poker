@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const E = require('../js/engine.js');
 const AI = require('../js/ai.js');
 const Combos = require('../js/combos.js');
-const tables = require('../js/tables.js');
+const tables = require('../js/tables17.js');
 
 const J = E.JOKER;
 const C = (r, s) => (r - 2) * 4 + s;
@@ -120,7 +120,7 @@ test('choose17：各難度都是 13 張擺好、棄 4 張、牌一張不多不�
   }
 });
 
-test('choose17：棄牌有意義——比「隨機棄 4 張」的困難分數高（牌有明顯好壞時）', () => {
+test('pickKept：明顯有用的牌（四張 A、鬼牌）不會被丟掉', () => {
   // 手上有一個五條 + 一個同花順底 + 一堆雜牌：好的棄牌不該丟掉五條的牌
   const hand = [C(14, 0), C(14, 1), C(14, 2), C(14, 3), J, C(13, 0), C(12, 0), C(11, 0), C(10, 0), C(9, 0), C(2, 1), C(3, 2), C(4, 3), C(6, 1), C(7, 2), C(8, 3), C(5, 1)];
   const { kept, discard } = AI.pickKept(hand, {});
@@ -128,4 +128,17 @@ test('choose17：棄牌有意義——比「隨機棄 4 張」的困難分數高
   assert.equal(discard.length, 4);
   assert.ok(!discard.includes(J), '不應丟鬼牌');
   for (const c of [C(14, 0), C(14, 1), C(14, 2), C(14, 3)]) assert.ok(kept.includes(c), '不應丟 A');
+});
+
+test('17 張版校準表：2/3/4 人各三墩、每墩 1000 個分位點、由小到大，且比 13 張版的表整體偏強', () => {
+  const t13 = require('../js/tables.js');
+  for (const n of [2, 3, 4]) {
+    for (const k of ['front', 'mid', 'back']) {
+      const a = tables[n][k];
+      assert.equal(a.length, 1000);
+      for (let i = 1; i < a.length; i++) assert.ok(a[i] >= a[i - 1], `${n} 人 ${k} 未排序`);
+      // 17 選 13 的牌墩牌力中位數不應低於直接發 13 張（挑牌只會變強；若不是代表校準或挑牌壞了）
+      assert.ok(a[500] >= t13[n][k][500], `${n} 人 ${k} 中位數反而比 13 張版低`);
+    }
+  }
 });

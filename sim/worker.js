@@ -13,12 +13,46 @@ const tasks = {
     const rng = E.mulberry32(args.seed);
     const ctx = ctxFor(args, rng);
     const out = { front: [], mid: [], back: [] };
+    if (args.kept) { // 17 張版：args.kept = 已經挑好的 13 張手牌（pickKept 很貴，且與難度無關，所以事先算一次）
+      for (const h of args.kept) {
+        const a = AI.choose(args.policy, h, ctx);
+        out.front.push(a.vals[0]); out.mid.push(a.vals[1]); out.back.push(a.vals[2]);
+      }
+      return out;
+    }
     for (let i = 0; i < args.count; i++) {
       const hands = E.deal(args.n, rng);
       for (const h of hands) {
         const a = AI.choose(args.policy, h, ctx);
         out.front.push(a.vals[0]); out.mid.push(a.vals[1]); out.back.push(a.vals[2]);
       }
+    }
+    return out;
+  },
+
+  // 17 張版：發 count 副牌局（每局 5 或 6 副），每人從 17 張挑出 13 張（棄 4 張），回傳每局每人留下的 13 張
+  keep17(args) {
+    const rng = E.mulberry32(args.seed);
+    const deals = [];
+    for (let i = 0; i < args.count; i++) deals.push(E.deal17(args.n, rng).hands.map((h) => AI.pickKept(h, {}).kept));
+    return deals;
+  },
+
+  // 17 張版：n 位同強度玩家、每局各自的得分（不輪替座位）。用來估整場局數分布（倍率校準）。
+  // level === 'extreme' 時每個座位各有對手模型、逐局學習，每 resetEvery 局重置一次（同 docs/SCORING.md 的做法）。
+  rounds17(args) {
+    const out = [];
+    const n = args.n, rng = E.mulberry32(args.seed);
+    const ctx = ctxFor(args, rng);
+    const fresh = () => { const m = []; for (let s = 0; s < n; s++) { const a = []; for (let k = 0; k < n - 1; k++) a.push(AI.makeModel()); m.push(a); } return m; };
+    let models = args.level === 'extreme' ? fresh() : null;
+    let r = 0;
+    for (const hands of args.keptDeals) {
+      if (models && r % (args.resetEvery || 40) === 0) models = fresh();
+      const vals = hands.map((h, s) => AI.choose(args.level, h, models ? Object.assign({}, ctx, { models: models[s] }) : ctx).vals);
+      if (models) for (let s = 0; s < n; s++) { let k = 0; for (let o = 0; o < n; o++) if (o !== s) AI.observe(models[s][k++], vals[o]); }
+      out.push(E.scoreValues(vals).totals);
+      r++;
     }
     return out;
   },
@@ -30,7 +64,7 @@ const tasks = {
     const stats = { deals: 0, foul: 0, five: 0, sweeps: 0, homeruns: 0, jokerHands: 0, hands: 0 };
     for (let d = args.seed0; d < args.seed1; d++) {
       const rng = E.mulberry32(d * 7919 + 13);
-      const hands = E.deal(n, rng);
+      const hands = args.keptDeals ? args.keptDeals[d] : E.deal(n, rng);  // keptDeals：17 張版事先挑好的 13 張手牌
       const ctx = ctxFor(args, E.mulberry32(d * 104729 + 7));
       const cache = {}; // (手牌, 策略) → 擺法值；策略可寫成 'super@名稱' 指定另一份 tables（args.tableSets）
       const arr = (hi, lv) => {

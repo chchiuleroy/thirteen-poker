@@ -1,0 +1,50 @@
+[
+ {
+  "n": 2,
+  "hands": 8000,
+  "ks": {
+   "front": 0.018,
+   "mid": 0.0301,
+   "back": 0.0174
+  },
+  "noise": 0.0097,
+  "duel_final_vs_fresh": {
+   "mean": -0.023,
+   "ci95": 0.0301,
+   "foul": 0,
+   "deals": 1500
+  }
+ },
+ {
+  "n": 3,
+  "hands": 12000,
+  "ks": {
+   "front": 0.0163,
+   "mid": 0.023,
+   "back": 0.0154
+  },
+  "noise": 0.0079,
+  "duel_final_vs_fresh": {
+   "mean": 0.002,
+   "ci95": 0.0423,
+   "foul": 0,
+   "deals": 1500
+  }
+ },
+ {
+  "n": 4,
+  "hands": 16000,
+  "ks": {
+   "front": 0.0227,
+   "mid": 0.0191,
+   "back": 0.0156
+  },
+  "noise": 0.0069,
+  "duel_final_vs_fresh": {
+   "mean": -0.021,
+   "ci95": 0.0362,
+   "foul": 0,
+   "deals": 1500
+  }
+ }
+]

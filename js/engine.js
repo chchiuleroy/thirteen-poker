@@ -345,7 +345,7 @@
 
   // ---------- 籌碼賽局（見 docs/SCORING.md） ----------
   const START_CHIPS = [300, 500];            // 可選的起始籌碼
-  const CHIP_MULT = { 2: 15, 3: 6, 4: 5 };   // 每 1 分換幾籌碼（依人數校準，使 300 籌碼約 15–22 局、500 籌碼約 40–60 局，見 docs/SCORING.md）
+  const CHIP_MULT = { 2: 11, 3: 5, 4: 3 };   // 每 1 分換幾籌碼（17 張版：依人數校準，使 300 籌碼約 15–22 局、500 籌碼約 40–60 局，見 docs/SCORING.md「17 張版」；13 張版當年用 15/6/5）
   /** 整場結果：任何人籌碼 ≤ 0 即結束；名次依籌碼由高到低、同分並列；籌碼 ≤ 0 者都算破產。 */
   function matchResult(chips) {
     const n = chips.length;
